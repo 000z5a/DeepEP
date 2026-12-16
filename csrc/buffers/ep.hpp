@@ -195,6 +195,15 @@ public:
             }
         } else {
             comm::stream_wait(compute_stream, comm_stream);
+
+            // These tensors are owned by the communication stream but used on the compute stream. Without recording
+            // that, a later communication stream allocation may reuse their memory while they are still being read.
+            // `record_stream` is incompatible with CUDA Graph capture, so it is skipped while capturing
+            if (allocate_on_comm_stream and not get_env<int>("EP_AVOID_RECORD_STREAM", 0)
+                and not comm::is_stream_capturing(compute_stream)) {
+                for (auto& t: tensors) if (t.has_value())
+                    t->record_stream(compute_stream);
+            }
         }
 
         // Switch back compute stream
